@@ -16,6 +16,11 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache
+          key: mv-cache-${{ github.run_id }}
+          restore-keys: mv-cache-
       - run: python -m berlin_guide.bench
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

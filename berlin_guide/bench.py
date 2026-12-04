@@ -1,10 +1,11 @@
-"""Kostenmessung: gleiche Stichprobe mit mehreren Modellen, Ausgabe nur als Zahlen.
+"""Haiku-Test: vergleicht Haiku mit den schon gecachten Sonnet-Ergebnissen (nur Haiku wird aufgerufen).
 
-Aufruf: python -m berlin_guide.bench   (braucht ANTHROPIC_API_KEY und INTEREST_PROFILE)
-Bewertet 25 Luma-Events und liest 3 Magazinseiten aus – ohne Cache, ohne Feeds zu schreiben.
+Aufruf über den Workflow „Kosten messen“ (braucht cache/, ANTHROPIC_API_KEY, INTEREST_PROFILE).
+Ausgabe nur als Zahlen – die Actions-Logs sind öffentlich.
 """
 from __future__ import annotations
 
+import json
 import logging
 from datetime import datetime
 from statistics import mean
@@ -16,12 +17,8 @@ from . import score, usage
 from .__main__ import USER_AGENT
 from .sources import luma
 
-MODELS = ["claude-sonnet-5"]  # weitere Modelle nur bewusst ergänzen – jeder Lauf kostet
-PAGES = [
-    ("https://www.the-berliner.com/berlin/what-to-do-this-weekend-best-events/", ""),
-    ("https://www.the-berliner.com/events/whats-on-this-week-daily-tips-berlin/", ""),
-    ("https://mitvergnuegen.com/2026/weihnachtsmaerkte-berlin/", "article.single"),
-]
+MODEL = "claude-haiku-5-5"
+EVENTS, PAGES = 60, 6
 log = logging.getLogger("bench")
 
 
@@ -29,38 +26,42 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     s = requests.Session()
     s.headers["User-Agent"] = USER_AGENT
-    events = luma.fetch(days=14, session=s)[:25]
-    profile = score.load_profile()
-    system = [{"type": "text", "text": score.INSTRUCTIONS.format(profile=profile),
-               "cache_control": {"type": "ephemeral"}}]
-    texts = []
-    for url, sel in PAGES:
-        try:
-            texts.append(ex.page_text(s, url, sel))
-        except Exception as exc:  # noqa: BLE001
-            log.info("Seite nicht abrufbar (%s)", type(exc).__name__)
     client = ex.client_or_none()
-    results = {}
-    for model in MODELS:
-        usage.reset()
-        ratings = {r["uid"]: r["score"] for r in score._rate(client, system, events, model=model)}
-        found = [len(ex.extract(client, "bench", datetime.now(ex.TZ), t, model=model)) for t in texts]
-        tot = usage.totals()
-        sc = sum(usage.cost(model, t) for k, t in tot.items() if k.startswith("score:"))
-        xc = sum(usage.cost(model, t) for k, t in tot.items() if k.startswith("extract:"))
-        results[model] = ratings
-        log.info("%s: Bewertung $%.4f/Event (%d Events) | Auslesen $%.4f/Seite (%d Seiten, Termine je Seite %s) | %s",
-                 model, sc / max(len(ratings), 1), len(ratings), xc / max(len(texts), 1), len(texts), found,
-                 usage.summary())
-    if len(MODELS) < 2:
-        return
-    a, b = results[MODELS[0]], results[MODELS[1]]
-    common = [u for u in a if u in b]
-    if common:
-        diffs = [abs(a[u] - b[u]) for u in common]
-        agree8 = sum((a[u] >= 8) == (b[u] >= 8) for u in common)
-        log.info("Vergleich: mittlere Abweichung %.2f Punkte, gleiche Entscheidung „Für dich“ (≥8) bei %d/%d Events",
-                 mean(diffs), agree8, len(common))
+
+    # Bewerten
+    ref = json.loads(score.CACHE.read_text(encoding="utf-8"))["scores"]
+    events = [e for e in luma.fetch(days=30, session=s) if e.uid in ref][:EVENTS]
+    system = [{"type": "text", "text": score.INSTRUCTIONS.format(profile=score.load_profile()),
+               "cache_control": {"type": "ephemeral"}}]
+    got = {}
+    for i in range(0, len(events), score.BATCH):
+        got.update({r["uid"]: r["score"] for r in score._rate(client, system, events[i:i + score.BATCH], model=MODEL)})
+    if got:
+        a = [(ref[u]["score"], v) for u, v in got.items()]
+        log.info("Bewerten: %d Events, mittlere Abweichung %.2f, gleiche Entscheidung (≥8) %d/%d, "
+                 "Sonnet ≥8: %d, Haiku ≥8: %d, beide: %d", len(a), mean(abs(x - y) for x, y in a),
+                 sum((x >= 8) == (y >= 8) for x, y in a), len(a), sum(x >= 8 for x, _ in a),
+                 sum(y >= 8 for _, y in a), sum(x >= 8 and y >= 8 for x, y in a))
+
+    # Auslesen (Mit Vergnügen)
+    cache = ex.load_cache("mitvergnuegen.json")
+    pages = sorted((u for u in cache if cache[u]["events"]), key=lambda u: cache[u]["published"], reverse=True)
+    sonnet = haiku = both = n = 0
+    for url in pages[:PAGES]:
+        try:
+            new = ex.extract(client, cache[url]["title"], datetime.fromisoformat(cache[url]["published"]),
+                             ex.page_text(s, url, "article.single"), model=MODEL)
+        except Exception as exc:  # noqa: BLE001
+            log.info("Seite übersprungen (%s)", type(exc).__name__)
+            continue
+        old = [e["start_date"] for e in cache[url]["events"]]
+        dates = [e.start_date for e in new]
+        n += 1
+        sonnet += len(old)
+        haiku += len(dates)
+        both += sum(min(old.count(d), dates.count(d)) for d in set(old))
+    log.info("Auslesen: %d Seiten, Termine Sonnet %d, Haiku %d, mit gleichem Datum %d", n, sonnet, haiku, both)
+    log.info(usage.summary())
 
 
 if __name__ == "__main__":
