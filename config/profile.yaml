@@ -5,6 +5,7 @@ horizon_days: 30
 
 # Persönlicher Feed: nur Events ab dieser Claude-Bewertung (0–10).
 # Das Interessenprofil selbst ist privat: lokal config/interests.md, auf GitHub Secret INTEREST_PROFILE.
+max_per_day: 3   # „Für dich“: höchstens so viele Events pro Tag
 min_score: 8
 
 # Obergrenze für Claude-Kosten pro Tag (alle Läufe zusammen). Auslesen max. 70 % davon,

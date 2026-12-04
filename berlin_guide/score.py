@@ -31,11 +31,19 @@ BATCH = 15  # ~0,015 $ pro Batch
 TZ = ZoneInfo("Europe/Berlin")
 
 INSTRUCTIONS = """Du bewertest Veranstaltungen in Berlin danach, wie gut sie zu der Person passen,
-deren Interessenprofil unten steht. Vergib pro Event eine Punktzahl von 0 bis 10:
-- 9–10: trifft ein Kerninteresse substanziell, hochwertiges/interaktives Format – unbedingt hingehen
-- 7–8: passt klar zu einem Interesse oder ist ein sehr gutes gemeinsames Erlebnis als Paar
-- 5–6: angrenzend/inspirierend (die ca. 10 % Horizont-Erweiterung) oder solide, aber unspezifisch
-- 0–4: passt nicht, oberflächliches Networking, reine Verkaufsveranstaltung, Kinder-/Familienevent
+deren Interessenprofil unten steht. Die Auswahl soll knapp und zielgerichtet sein.
+Wichtigstes Kriterium neben dem Interesse ist der soziale Charakter: Kann man gut zu zweit oder
+zu dritt hingehen, macht man gemeinsam etwas, kommt man mit Menschen ins Gespräch? (z. B. Kurse,
+Workshops, Tanzen, Sport in der Gruppe, Spieleabende, Quiz, Kochen, Tastings, Märkte, Comedy,
+Konzerte, Kultur zum gemeinsamen Erleben, Community-Treffen)
+Vergib pro Event eine Punktzahl von 0 bis 10:
+- 9–10: Kerninteresse UND stark sozial/interaktiv – unbedingt hingehen
+- 8: gutes gemeinsames oder geselliges Erlebnis, das zum Profil passt
+- 6–7: passt thematisch, aber wenig sozial (Frontalvortrag, Konferenz, Panel) oder nur mäßig besonders
+- 0–5: passt nicht, oberflächliches Networking, Verkaufsveranstaltung, Kinder-/Familienevent
+AI/Tech/Startup ist stark zurückzustufen: höchstens 6, außer das Event ist herausragend passend
+(Claude/Anthropic, oder hochwertiges Hands-on-Format zu AI-Coding/Agents) – nur dann 8–10.
+Allgemeine AI-Meetups, AI-Business-Talks und Founder-Networking bleiben bei höchstens 6.
 Bewerte nach Titel, Ort, Veranstalter und Beschreibung; wenn Infos fehlen, schätze vorsichtig.
 reason: ein kurzer deutscher Satz (max. 15 Wörter), warum es passt oder nicht.
 
@@ -79,7 +87,7 @@ def score(events: List[Event]) -> bool:
     if not profile:
         log.warning("score: kein Interessenprofil – persönlicher Feed wird nicht erzeugt")
         return False
-    version = hashlib.sha256(profile.encode()).hexdigest()[:12]
+    version = hashlib.sha256((INSTRUCTIONS + profile).encode()).hexdigest()[:12]
     cache = _load_cache()
     if cache.get("profile_version") != version:
         cache = {"profile_version": version, "scores": {}}  # Profil geändert -> neu bewerten

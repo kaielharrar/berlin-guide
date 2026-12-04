@@ -81,14 +81,15 @@ def main() -> None:
     # Persönlicher Feed unter geheimem Pfad (FEED_TOKEN), nirgends verlinkt.
     if score.score(events):
         min_score = int(profile.get("min_score", 7))
-        mine = [e for e in events if e.score is not None and e.score >= min_score]
+        mine = curate.select(events, min_score, int(profile.get("max_per_day", 3)))
         token = os.environ.get("FEED_TOKEN") or "privat"
         ics.write_feed(out / token / "fuer-dich.ics", mine, "Berlin Guide – Für dich",
                        f"Persönlich ausgewählt (ab {min_score}/10)", personal=True)
         # „Weitere“: genau der Rest – zusammen mit „Für dich“ alle Events, ohne Überschneidung
-        rest = [e for e in events if e.score is None or e.score < min_score]
+        chosen = {e.uid for e in mine}
+        rest = [e for e in events if e.uid not in chosen]
         ics.write_feed(out / token / "weitere.ics", rest, "Berlin Guide – Weitere",
-                       f"Alle übrigen Events (unter {min_score}/10)", personal=True)
+                       "Alle übrigen Events", personal=True)
         log.info("Für dich: %d, Weitere: %d (ab %d/10)", len(mine), len(rest), min_score)
     log.info(usage.summary())
     log.info(usage.save_budget())

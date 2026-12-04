@@ -83,6 +83,24 @@ def _same_source_variant(a: Event, b: Event) -> bool:
     return common >= 8 and (common == short or common >= 15)
 
 
+def select(events: list, min_score: int, max_per_day: int) -> list:
+    """Verdichtete Auswahl: je Terminserie nur der nächste Termin, höchstens max_per_day pro Tag."""
+    good = [e for e in events if e.score is not None and e.score >= min_score]
+    series, picked = set(), []
+    for e in sorted(good, key=lambda e: e.start):
+        # Wochentags-/Datumszusätze in Klammern ignorieren: „… (Montag)“ ist dieselbe Serie
+        key = re.sub(r"\W+", "", re.sub(r"\(.*?\)|\d+", "", e.title.lower()))
+        if key not in series:
+            series.add(key)
+            picked.append(e)
+    per_day, out = {}, []
+    for e in sorted(picked, key=lambda e: (e.start.date(), -e.score, e.start)):
+        per_day[e.start.date()] = per_day.get(e.start.date(), 0) + 1
+        if per_day[e.start.date()] <= max_per_day:
+            out.append(e)
+    return out
+
+
 def _norm(title: str) -> str:
     return " ".join(slug(title).split("-"))
 
