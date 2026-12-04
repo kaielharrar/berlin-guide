@@ -21,7 +21,7 @@ from pydantic import BaseModel
 from . import usage
 from .models import Event
 
-MODEL = "claude-sonnet-5"
+MODEL = "claude-haiku-5-5"  # Test 04.12.2026: findet alle Sonnet-Termine, deutlich günstiger
 TZ = ZoneInfo("Europe/Berlin")
 CACHE_DIR = Path(__file__).resolve().parent.parent / "cache"
 MAX_TEXT = 30000
@@ -76,9 +76,9 @@ def page_text(s: requests.Session, url: str, selector: str = "") -> str:
 
 def extract(client: anthropic.Anthropic, title: str, as_of: datetime, text: str,
             model: str = MODEL) -> List[ExtractedEvent]:
-    # Kostenschätzung nach Textlänge: ~3,5 Zeichen/Token, Antwort bis ~0,7× Eingabe (Sonnet 5: 2 $/10 $ je Mio.)
+    # Kostenschätzung nach Textlänge: ~3,5 Zeichen/Token, Antwort bis ~0,7× Eingabe (Haiku 5.5: 0,10 $/0,50 $ je Mio.)
     tokens = (len(text) + len(SYSTEM)) / 3.5
-    if not usage.allow("extract", max(0.02, tokens * (2 + 0.7 * 10) / 1e6)):
+    if not usage.allow("extract", max(0.002, tokens * (0.10 + 0.9 * 0.50) / 1e6)):
         raise usage.BudgetExceeded("Tagesbudget fürs Auslesen erreicht")
     response = client.messages.create(
         model=model,
